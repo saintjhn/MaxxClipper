@@ -18,25 +18,28 @@ float meterFraction(float value)
 
 PluginEditor::PluginEditor(PluginProcessor& owner)
     : AudioProcessorEditor(owner), processor(owner),
-      bypassAttachment(owner.parameters, "bypass", bypass)
+      bypassAttachment(owner.parameters, "bypass", bypass),
+      ceilingAttachment(owner.parameters, "limit", ceilingEnabled),
+      silenceAttachment(owner.parameters, "silence", silence)
 {
-    const std::array<const char*, 5> sliderIds { "input", "output", "level", "mix", "amount" };
-    const std::array<const char*, 5> sliderNames { "Input", "Output", "Clip level", "Soft saturator", "SoftPro amount" };
+    const std::array<const char*, 7> sliderIds { "input", "output", "level", "mix", "amount", "ceiling", "rmsWindow" };
+    const std::array<const char*, 7> sliderNames { "Input", "Output", "Clip level", "Soft saturator", "SoftPro amount", "Ceiling", "RMS time" };
     for (std::size_t i = 0; i < knobs.size(); ++i)
     {
         auto& knob = knobs[i];
         knob.label.setText(sliderNames[i], juce::dontSendNotification);
         knob.control.setSliderStyle(juce::Slider::LinearHorizontal);
         knob.control.setTextBoxStyle(juce::Slider::TextBoxRight, false, 62, 22);
-        knob.control.setTextValueSuffix(i < 3 ? " dB" : " %");
+        constexpr std::array<const char*, 7> suffixes { " dB", " dB", " dBFS", " %", " %", " dBFS", " ms" };
+        knob.control.setTextValueSuffix(suffixes[i]);
         addAndMakeVisible(knob.label);
         addAndMakeVisible(knob.control);
         knob.attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
             processor.parameters, sliderIds[i], knob.control);
     }
 
-    const std::array<const char*, 4> choiceIds { "mode", "online", "offline", "phase" };
-    const std::array<const char*, 4> choiceNames { "Clip mode", "Oversampling", "Offline", "Filter phase" };
+    const std::array<const char*, 6> choiceIds { "mode", "online", "offline", "phase", "order", "cutoff" };
+    const std::array<const char*, 6> choiceNames { "Clip mode", "Oversampling", "Offline", "Filter phase", "FIR order", "Cutoff" };
     for (std::size_t i = 0; i < choices.size(); ++i)
     {
         auto& choice = choices[i];
@@ -61,9 +64,51 @@ PluginEditor::PluginEditor(PluginProcessor& owner)
         }
     };
 
-    for (auto* component : { &bypass, &showInput, &halfHeight, &fastScroll })
+    for (auto* component : { &bypass, &showInput, &halfHeight, &fastScroll, &ceilingEnabled, &silence })
         addAndMakeVisible(component);
     addAndMakeVisible(zoom);
+    addAndMakeVisible(capture);
+    addAndMakeVisible(applyGain);
+    addAndMakeVisible(assistantStatus);
+    applyGain.setEnabled(false);
+    capture.onClick = [this]
+    {
+        const auto run = processor.assistantRun.fetch_add(1, std::memory_order_acq_rel);
+        if (run % 2 == 0)
+        {
+            capture.setButtonText("Stop capture");
+            assistantStatus.setText("Measuring", juce::dontSendNotification);
+            applyGain.setEnabled(false);
+            return;
+        }
+
+        capture.setButtonText("Measure peak");
+        const auto measured = processor.assistantMeasuredRun.load(std::memory_order_acquire);
+        const auto peak = processor.assistantPeak.load(std::memory_order_relaxed);
+        if (measured != run || peak <= 0)
+        {
+            assistantStatus.setText("No peak captured", juce::dontSendNotification);
+            return;
+        }
+        const auto ceiling = processor.parameters.getRawParameterValue("ceiling")->load();
+        const auto target = ceiling - juce::Decibels::gainToDecibels(peak) - 0.1f;
+        if (target < -24)
+        {
+            assistantStatus.setText("Needs below -24 dB", juce::dontSendNotification);
+            return;
+        }
+        suggestedGain = std::min(24.0f, std::floor(target * 10) * 0.1f);
+        assistantStatus.setText(juce::String(suggestedGain, 1) + " dB", juce::dontSendNotification);
+        applyGain.setEnabled(true);
+    };
+    applyGain.onClick = [this]
+    {
+        auto* parameter = processor.parameters.getParameter("output");
+        parameter->beginChangeGesture();
+        parameter->setValueNotifyingHost(parameter->convertTo0to1(suggestedGain));
+        parameter->endChangeGesture();
+        applyGain.setEnabled(false);
+    };
     setSize(baseWidth, baseHeight);
     startTimerHz(30);
 }
@@ -74,17 +119,19 @@ void PluginEditor::resized()
     auto area = getLocalBounds().reduced(size(15));
     auto header = area.removeFromTop(size(40));
     zoom.setBounds(header.removeFromRight(size(90)).reduced(size(3)));
-    bypass.setBounds(header.removeFromRight(size(100)));
+    bypass.setBounds(header.removeFromRight(size(80)));
+    silence.setBounds(header.removeFromRight(size(118)));
+    ceilingEnabled.setBounds(header.removeFromRight(size(80)));
     auto controls = area.removeFromLeft(size(310));
     for (auto& knob : knobs)
     {
-        auto row = controls.removeFromTop(size(38));
+        auto row = controls.removeFromTop(size(32));
         knob.label.setBounds(row.removeFromLeft(size(110)));
         knob.control.setBounds(row.reduced(size(4)));
     }
     for (auto& choice : choices)
     {
-        auto row = controls.removeFromTop(size(36));
+        auto row = controls.removeFromTop(size(30));
         choice.label.setBounds(row.removeFromLeft(size(110)));
         choice.control.setBounds(row.reduced(size(4)));
     }
@@ -97,6 +144,10 @@ void PluginEditor::resized()
     showInput.setBounds(waveformControls.removeFromLeft(size(80)));
     halfHeight.setBounds(waveformControls.removeFromLeft(size(110)));
     fastScroll.setBounds(waveformControls.removeFromLeft(size(70)));
+    auto assistant = area.removeFromBottom(size(32));
+    capture.setBounds(assistant.removeFromLeft(size(115)).reduced(size(2)));
+    applyGain.setBounds(assistant.removeFromLeft(size(95)).reduced(size(2)));
+    assistantStatus.setBounds(assistant);
     waveformArea = area.reduced(size(4));
 }
 
@@ -185,7 +236,7 @@ void PluginEditor::drawMeters(juce::Graphics& g)
     g.fillRoundedRectangle(meterArea.toFloat(), 6);
     auto boxes = meterArea.reduced(juce::roundToInt(7 * scale));
     auto labels = boxes.removeFromTop(juce::roundToInt(22 * scale));
-    auto maxima = boxes.removeFromBottom(juce::roundToInt(60 * scale));
+    auto maxima = boxes.removeFromBottom(juce::roundToInt(90 * scale));
     const auto width = boxes.getWidth() / 3;
     const std::array<float, 3> levels { inHold, outHold, rms };
     const std::array<const char*, 3> names { "In", "Out", "RMS" };
@@ -202,11 +253,15 @@ void PluginEditor::drawMeters(juce::Graphics& g)
     }
 
     const auto readout = [](float value) { return juce::String(juce::Decibels::gainToDecibels(value, -120.0f), 1); };
-    const auto height = maxima.getHeight() / 3;
+    const auto height = maxima.getHeight() / 5;
     g.setColour(juce::Colours::lightgrey);
     g.drawText("Max " + readout(maxPeak), maxima.removeFromTop(height), juce::Justification::centred);
     g.drawText("RMS " + readout(maxRms), maxima.removeFromTop(height), juce::Justification::centred);
-    g.drawText("Clip " + readout(processor.computedClipLevel.load()), maxima, juce::Justification::centred);
+    g.drawText("Clip " + readout(processor.computedClipLevel.load()), maxima.removeFromTop(height), juce::Justification::centred);
+    g.drawText("Δ peak " + juce::String(processor.gainPeakDb.load(), 1),
+               maxima.removeFromTop(height), juce::Justification::centred);
+    g.drawText("Δ RMS " + juce::String(processor.gainRmsDb.load(), 1),
+               maxima, juce::Justification::centred);
 }
 
 void PluginEditor::timerCallback()
@@ -214,8 +269,8 @@ void PluginEditor::timerCallback()
     inHold = std::max(inHold * 0.93f, processor.inputPeak.load());
     outHold = std::max(outHold * 0.93f, processor.outputPeak.load());
     rms = processor.outputRms.load();
-    maxPeak = std::max(maxPeak, outHold);
-    maxRms = std::max(maxRms, rms);
+    maxPeak = processor.maxPeak.load();
+    maxRms = processor.maxRms.load();
     repaint();
 }
 
@@ -225,6 +280,7 @@ void PluginEditor::mouseDown(const juce::MouseEvent& event)
         logPlot = !logPlot;
     if (meterArea.contains(event.getPosition()))
     {
+        processor.meterReset.fetch_add(1, std::memory_order_relaxed);
         maxPeak = 0;
         maxRms = 0;
         inHold = 0;

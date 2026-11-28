@@ -5,6 +5,8 @@
 #include <cmath>
 #include <complex>
 #include <cstddef>
+#include <map>
+#include <tuple>
 #include <vector>
 
 namespace maxxclipper::dsp
@@ -14,8 +16,11 @@ enum class FilterPhase { linear, minimum };
 class Oversampler
 {
 public:
+    using KernelCache = std::map<std::tuple<unsigned, double, FilterPhase>, std::vector<double>>;
+
     // Prepare on a non-realtime thread. cutoff is a fraction of host Nyquist.
-    void prepare(unsigned requestedFactor, unsigned order, double cutoff, FilterPhase phase)
+    void prepare(unsigned requestedFactor, unsigned order, double cutoff, FilterPhase phase,
+                 KernelCache* cache = nullptr)
     {
         stages = 0;
         for (auto factor = std::clamp(requestedFactor, 1u, 256u); factor > 1; factor >>= 1)
@@ -28,11 +33,24 @@ public:
             // Doubling the final stage order makes summed roundtrip group delay
             // exactly order host samples for every factor above unity.
             const auto stageOrder = index + 1 == stages ? 2 * order : order;
-            auto kernel = lowpass(stageOrder,
-                                  index == 0 ? 0.25 * std::clamp(cutoff, 0.5, 0.98) : 0.225);
-            if (phase == FilterPhase::minimum)
-                makeMinimumPhase(kernel);
-            filters[index].prepare(kernel);
+            const auto frequency = index == 0 ? 0.25 * std::clamp(cutoff, 0.5, 0.98) : 0.225;
+            const auto design = [=]
+            {
+                auto kernel = lowpass(stageOrder, frequency);
+                if (phase == FilterPhase::minimum)
+                    makeMinimumPhase(kernel);
+                return kernel;
+            };
+            if (cache != nullptr)
+            {
+                const auto key = std::make_tuple(stageOrder, frequency, phase);
+                auto [entry, inserted] = cache->try_emplace(key);
+                if (inserted)
+                    entry->second = design();
+                filters[index].prepare(entry->second);
+            }
+            else
+                filters[index].prepare(design());
         }
     }
 

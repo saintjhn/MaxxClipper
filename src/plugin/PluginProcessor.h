@@ -36,25 +36,36 @@ public:
     std::array<std::atomic<float>, waveformSize> waveform {}, inputWaveform {};
     std::atomic<unsigned> waveformWrite { 0 };
     std::atomic<float> inputPeak { 0 }, outputPeak { 0 }, outputRms { 0 };
+    std::atomic<float> maxPeak { 0 }, maxRms { 0 };
+    std::atomic<float> gainPeakDb { 0 }, gainRmsDb { 0 }, assistantPeak { 0 };
+    std::atomic<unsigned> meterReset { 0 }, assistantRun { 0 }, assistantMeasuredRun { 0 };
     std::atomic<float> computedClipLevel { 0.5f };
 
 private:
-    static constexpr unsigned filterOrder = 64;
-    static constexpr unsigned settingCount = 17;
+    static constexpr unsigned hostLatency = 96;
+    static constexpr unsigned settingsPerConfiguration = 17;
+    static constexpr unsigned settingCount = settingsPerConfiguration * 9;
+    unsigned selectedSetting() const noexcept;
     struct RenderPath
     {
         dsp::Oversampler sampler;
-        std::array<double, filterOrder> delay {};
+        std::array<double, hostLatency> delay {};
         unsigned position = 0;
         void reset() noexcept;
     };
 
     void process(juce::AudioBuffer<float>&, bool hostBypassed);
-    static double delaySample(std::array<double, filterOrder>&, unsigned&, double) noexcept;
+    static double delaySample(std::array<double, hostLatency>&, unsigned&, double, unsigned delay = hostLatency) noexcept;
 
     std::array<std::array<RenderPath, settingCount>, 2> paths;
-    std::array<std::array<double, filterOrder>, 2> dryDelay {};
+    std::array<std::array<double, hostLatency>, 2> dryDelay {};
     std::array<unsigned, 2> dryPosition {};
+    std::array<std::array<double, hostLatency>, 2> preClipDelay {};
+    std::array<unsigned, 2> preClipPosition {};
+    juce::SmoothedValue<double> silenceMix;
+    unsigned silentSamples = 0;
+    unsigned lastMeterReset = 0, lastAssistantRun = 0;
+    double preMeanSquare = 0, postMeanSquare = 0;
     juce::SmoothedValue<double> inputGain, outputGain, bypassMix;
     double sampleRate = 48000;
     double rmsMeanSquare = 0;
@@ -75,5 +86,11 @@ private:
     std::atomic<float>* offlineFactor;
     std::atomic<float>* filterPhase;
     std::atomic<float>* bypass;
+    std::atomic<float>* order;
+    std::atomic<float>* cutoff;
+    std::atomic<float>* ceilingEnabled;
+    std::atomic<float>* ceiling;
+    std::atomic<float>* silence;
+    std::atomic<float>* rmsWindow;
 };
 }

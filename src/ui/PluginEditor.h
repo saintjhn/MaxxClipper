@@ -33,11 +33,16 @@ private:
     void drawMeters(juce::Graphics&);
 
     PluginProcessor& processor;
-    std::array<Knob, 5> knobs;
-    std::array<Choice, 4> choices;
+    std::array<Knob, 7> knobs;
+    std::array<Choice, 6> choices;
     juce::ToggleButton bypass { "Bypass" };
     juce::AudioProcessorValueTreeState::ButtonAttachment bypassAttachment;
+    juce::ToggleButton ceilingEnabled { "Ceiling" }, silence { "Silence bypass" };
+    juce::AudioProcessorValueTreeState::ButtonAttachment ceilingAttachment, silenceAttachment;
+    juce::TextButton capture { "Measure peak" }, applyGain { "Apply gain" };
+    juce::Label assistantStatus;
     juce::ComboBox zoom;
+    float suggestedGain = 0;
     juce::ToggleButton showInput { "Input" }, halfHeight { "Half height" }, fastScroll { "Fast" };
     juce::Rectangle<int> transferArea, waveformArea, meterArea;
     float scale = 1.0f;
