@@ -37,10 +37,16 @@ jobs:
           key: juce-${{ runner.os }}-${{ hashFiles('CMakeLists.txt') }}
       - name: Configure
         run: |
+          fetch_args=()
+          juce_pin="$(awk '$1 == "GIT_TAG" { sub(/\)$/, "", $2); print $2 }' CMakeLists.txt)"
+          if [[ -n "$juce_pin" && -d build/_deps/juce-src/.git &&
+                "$(git -C build/_deps/juce-src rev-parse HEAD)" == "$juce_pin" ]]; then
+            fetch_args+=("-DFETCHCONTENT_SOURCE_DIR_JUCE=$PWD/build/_deps/juce-src")
+          fi
           if [[ "$RUNNER_OS" == macOS ]]; then
-            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64'
+            cmake -S . -B build "${fetch_args[@]}" -DCMAKE_BUILD_TYPE=Release '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64'
           else
-            cmake -S . -B build -A x64
+            cmake -S . -B build "${fetch_args[@]}" -A x64
           fi
       - name: Compile and test
         run: |
@@ -64,9 +70,15 @@ jobs:
           if [[ "$RUNNER_OS" == macOS ]]; then
             ditto "$root/VST3/MaxxClipper.vst3" staging/MaxxClipper.vst3
             ditto "$root/AU/MaxxClipper.component" staging/MaxxClipper.component
-            lipo -verify_arch arm64 x86_64 staging/MaxxClipper.vst3/Contents/MacOS/MaxxClipper
-            lipo -verify_arch arm64 x86_64 staging/MaxxClipper.component/Contents/MacOS/MaxxClipper
-            ditto -c -k --keepParent staging native.zip
+            for bundle in staging/MaxxClipper.vst3 staging/MaxxClipper.component; do
+              executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$bundle/Contents/Info.plist")"
+              architectures="$(lipo -archs "$bundle/Contents/MacOS/$executable")"
+              if [[ " $architectures " != *" arm64 "* || " $architectures " != *" x86_64 "* ]]; then
+                echo "::error::$bundle is not universal (found $architectures)"
+                exit 1
+              fi
+            done
+            ditto -c -k --keepParent staging "$PWD/native.zip"
           else
             cp -R "$root/VST3/MaxxClipper.vst3" staging/
             python -m zipfile -c native.zip staging/MaxxClipper.vst3
