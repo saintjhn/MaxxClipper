@@ -20,7 +20,7 @@ jobs:
     uses: ./.github/workflows/build.yml
   mac-package:
     needs: build
-    runs-on: macos-14
+    runs-on: macos-15
     outputs:
       signed: ${{ steps.package.outputs.signed }}
     steps:
