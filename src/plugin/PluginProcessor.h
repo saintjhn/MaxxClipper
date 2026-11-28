@@ -33,7 +33,7 @@ public:
 
     juce::AudioProcessorValueTreeState parameters;
     static constexpr unsigned waveformSize = 256;
-    std::array<std::atomic<float>, waveformSize> waveform {};
+    std::array<std::atomic<float>, waveformSize> waveform {}, inputWaveform {};
     std::atomic<unsigned> waveformWrite { 0 };
     std::atomic<float> inputPeak { 0 }, outputPeak { 0 }, outputRms { 0 };
     std::atomic<float> computedClipLevel { 0.5f };

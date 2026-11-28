@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "PluginEditor.h"
 
 namespace maxxclipper
 {
@@ -47,8 +48,11 @@ PluginProcessor::PluginProcessor()
       filterPhase(parameters.getRawParameterValue("phase")),
       bypass(parameters.getRawParameterValue("bypass"))
 {
-    for (auto& value : waveform)
-        value.store(0, std::memory_order_relaxed);
+    for (unsigned i = 0; i < waveformSize; ++i)
+    {
+        waveform[i].store(0, std::memory_order_relaxed);
+        inputWaveform[i].store(0, std::memory_order_relaxed);
+    }
 }
 
 bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layout) const
@@ -158,6 +162,7 @@ void PluginProcessor::process(juce::AudioBuffer<float>& audio, bool hostBypassed
         const double blend = transitionRemaining == 0 ? 0.0
             : 1.0 - static_cast<double>(transitionRemaining) / fadeSamples;
         double power = 0;
+        const auto firstInput = audio.getSample(0, i);
         for (unsigned ch = 0; ch < channels; ++ch)
         {
             auto* samples = audio.getWritePointer(static_cast<int>(ch));
@@ -184,6 +189,7 @@ void PluginProcessor::process(juce::AudioBuffer<float>& audio, bool hostBypassed
         {
             waveformDivider = 0;
             const auto index = waveformWrite.load(std::memory_order_relaxed);
+            inputWaveform[index].store(firstInput, std::memory_order_relaxed);
             waveform[index].store(audio.getSample(0, i), std::memory_order_relaxed);
             waveformWrite.store((index + 1) % waveformSize, std::memory_order_release);
         }
@@ -207,7 +213,7 @@ bool PluginProcessor::hasEditor() const { return true; }
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor()
 {
-    return new juce::GenericAudioProcessorEditor(*this);
+    return new PluginEditor(*this);
 }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& data)

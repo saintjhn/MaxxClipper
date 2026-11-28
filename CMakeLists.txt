@@ -31,8 +31,9 @@ if(MAXXCLIPPER_BUILD_PLUGIN)
         PLUGIN_CODE MxCp
         FORMATS ${plugin_formats}
         PRODUCT_NAME "MaxxClipper")
-    target_sources(MaxxClipper PRIVATE src/plugin/PluginProcessor.cpp)
-    target_include_directories(MaxxClipper PRIVATE src/dsp src/ui)
+    target_sources(MaxxClipper PRIVATE
+        src/plugin/PluginProcessor.cpp src/ui/PluginEditor.cpp)
+    target_include_directories(MaxxClipper PRIVATE src/dsp src/plugin src/ui)
     target_compile_definitions(MaxxClipper PRIVATE
         JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
     target_link_libraries(MaxxClipper PRIVATE
