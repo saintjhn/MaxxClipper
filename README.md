@@ -10,7 +10,8 @@ MaxxClipper is an oversampled clipper and saturator built with C++17 and JUCE 8.
 CMake defines VST3 and AU targets on macOS and a VST3 target on Windows. GitHub Actions builds a universal binary for macOS and an x64 binary for Windows. When a release is available, download its platform archive and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/saintjhn/MaxxClipper/releases).
 
 - **macOS:** Copy `MaxxClipper.vst3` to `~/Library/Audio/Plug-Ins/VST3`, or copy `MaxxClipper.component` to `~/Library/Audio/Plug-Ins/Components`. Restart the host and rescan plugins. An unsigned release may be blocked by Gatekeeper. Check the release notes and use Apple's [guidance for opening software safely](https://support.apple.com/en-us/102445).
-- **Windows:** Copy the entire `MaxxClipper.vst3` bundle into `C:\Program Files\Common Files\VST3`. Restart the host and rescan plugins.
+- **Windows and FL Studio:** Close FL Studio, run `MaxxClipper-<version>-Windows-Setup.exe`, and approve the UAC prompt. Open FL Studio and choose **Options → Manage plugins → Find installed plugins**. Look for **MaxxClipper** under effects in the Mixer. The installer targets Windows x64 and may show a SmartScreen prompt because it is unsigned.
+- **Manual Windows install:** Extract the Windows ZIP and copy the entire `MaxxClipper.vst3` bundle into `C:\Program Files\Common Files\VST3`, then rescan. Keep the bundle structure intact. FL Studio supports VST3 directly. A loose `.dll` is the legacy VST2 format.
 
 ## Build the plugin
 

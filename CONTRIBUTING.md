@@ -18,7 +18,7 @@ For audio reports, include the input level, sample rate, clip settings, and over
 - Set the CMake project version to `0.1.0` and verify that it matches `v0.1.0`.
 - Obtain the repository owner's confirmation before creating or pushing any tag.
 - Create the annotated tag with `git tag -a v0.1.0 -m "Release v0.1.0"`, then push it with `git push origin v0.1.0`.
-- Verify that the GitHub Release has the changelog notes, both platform archives, and `SHA256SUMS.txt`.
+- Verify that the GitHub Release has the changelog notes, both platform archives, the Windows setup executable, and `SHA256SUMS.txt`.
 - Download the assets on clean macOS and Windows machines, verify the checksums, and load each supported format in a host.
 
 ### Optional macOS signing

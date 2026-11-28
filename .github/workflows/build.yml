@@ -83,8 +83,31 @@ jobs:
             cp -R "$root/VST3/MaxxClipper.vst3" staging/
             python -m zipfile -c native.zip staging/MaxxClipper.vst3
           fi
+      - name: Build and smoke-test Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = [regex]::Match((Get-Content CMakeLists.txt -Raw), 'project\(MaxxClipper VERSION ([0-9.]+)').Groups[1].Value
+          if (!$version) { throw 'CMake project version not found' }
+          $bundle = (Resolve-Path 'staging/MaxxClipper.vst3').Path
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+          $output = Join-Path (Get-Location) 'installer'
+          New-Item -ItemType Directory -Path $output | Out-Null
+          & $compiler "/DPluginVersion=$version" "/DPluginBundle=$bundle" "/O$output" packaging/windows/MaxxClipper.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed: $LASTEXITCODE" }
+          $setup = Join-Path $output "MaxxClipper-$version-Windows-Setup.exe"
+          $result = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Installer failed: $($result.ExitCode)" }
+          $binary = 'Contents/x86_64-win/MaxxClipper.vst3'
+          $installed = Join-Path $env:CommonProgramFiles "VST3/MaxxClipper.vst3/$binary"
+          if ((Get-FileHash $installed).Hash -ne (Get-FileHash (Join-Path $bundle $binary)).Hash) {
+            throw 'Installed VST3 differs from the validated bundle'
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: native-${{ matrix.platform }}
-          path: native.zip
+          path: |
+            native.zip
+            installer/*.exe
           if-no-files-found: error

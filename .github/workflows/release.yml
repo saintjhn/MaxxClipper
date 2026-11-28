@@ -100,7 +100,8 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           # TODO: Sign the Windows VST3 executable with a certificate secret before archiving.
           cp windows/native.zip "dist/MaxxClipper-$version-Windows.zip"
-          (cd dist && sha256sum ./*.zip > SHA256SUMS.txt)
+          cp "windows/installer/MaxxClipper-$version-Windows-Setup.exe" dist/
+          (cd dist && sha256sum ./*.zip ./*.exe > SHA256SUMS.txt)
           awk -v version="$version" '
             /^## / { if (found) exit; found = ($2 == "[" version "]"); next }
             found { print }

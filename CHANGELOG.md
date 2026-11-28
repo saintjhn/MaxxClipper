@@ -2,7 +2,14 @@
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
-## [0.1.0] - Unreleased
+## [0.1.1] - Unreleased
+
+### Added
+
+- Windows x64 setup executable that installs MaxxClipper into the standard VST3 directory and includes FL Studio scanning instructions.
+- CI smoke test for the Windows installer.
+
+## [0.1.0]
 
 ### Added
 
