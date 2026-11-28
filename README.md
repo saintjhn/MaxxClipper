@@ -1,10 +1,24 @@
 # MaxxClipper
 
-MaxxClipper is a clipper and saturator plugin in development. This checkout contains Python reference tools that compare clipping curves and measure SoftClassic aliasing at several oversampling factors.
+MaxxClipper is an oversampled clipper and saturator built with C++17 and JUCE 8. It includes HardClip, SoftClassic and SoftPro, adjustable soft saturation, online and offline oversampling up to 256×, and a transfer plot, meters and waveform preview.
+
+CI status badge: TODO. Latest release badge: TODO.
 
 ## Plugin status
 
-The planned formats are VST3 and AU on macOS and VST3 on Windows. Build, download, and installation instructions are pending a buildable plugin and validated release artifacts.
+CMake defines VST3 and AU targets on macOS and a VST3 target on Windows. Native builds, installation, and host validation are pending. No binaries have been published.
+
+## Build and test the DSP core
+
+With CMake 3.22 or later and a C++17 compiler, run these commands from the repository root. This build does not download JUCE.
+
+```sh
+cmake -S . -B build-dsp -DCMAKE_BUILD_TYPE=Release -DMAXXCLIPPER_BUILD_PLUGIN=OFF
+cmake --build build-dsp --config Release
+ctest --test-dir build-dsp -C Release --output-on-failure
+```
+
+See [local verification](docs/VERIFY.md) for the tested Linux toolchain, DSP results, latency, and the pending plugin build and install checks.
 
 ## Run the reference tools
 
@@ -20,4 +34,4 @@ The transfer-curve script saves `Tools/clip_transfer_curves.png`. The aliasing h
 
 ## License
 
-MaxxClipper is proprietary. The copyright holder is still recorded as a placeholder in LICENSE. JUCE has separate licensing terms for distribution of plugins built with it.
+MaxxClipper is proprietary. The copyright holder is still recorded as a placeholder in [LICENSE](LICENSE). JUCE has separate licensing terms for distribution of plugins built with it.
