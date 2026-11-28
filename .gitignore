@@ -1,0 +1,36 @@
+# CMake
+/build/
+/build-*/
+/cmake-build-*/
+CMakeUserPresets.json
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+
+# IDE and editor state
+.vs/
+.idea/
+.vscode/*
+!.vscode/extensions.json
+xcuserdata/
+*.xcuserstate
+*.suo
+*.user
+
+# macOS and Windows
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+
+# Build and packaging outputs
+*.vst3
+*.component
+*.dll
+*.zip
+*.pkg
+
+# Local Python outputs
+__pycache__/
+.venv/
+/Tools/clip_transfer_curves.png
