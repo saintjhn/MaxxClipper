@@ -20,3 +20,17 @@ For audio reports, include the input level, sample rate, clip settings, and over
 - Create the annotated tag with `git tag -a v0.1.0 -m "Release v0.1.0"`, then push it with `git push origin v0.1.0`.
 - Verify that the GitHub Release has the changelog notes, both platform archives, and `SHA256SUMS.txt`.
 - Download the assets on clean macOS and Windows machines, verify the checksums, and load each supported format in a host.
+
+### Optional macOS signing
+
+In GitHub, open **Settings → Secrets and variables → Actions → New repository secret**. Add the following repository secrets to enable Developer ID signing and notarization.
+
+| Secret | Value |
+|---|---|
+| `APPLE_CERT_P12` | Base64-encoded Developer ID Application certificate export with private key |
+| `APPLE_CERT_PASSWORD` | Password for that PKCS#12 export |
+| `APPLE_ID` | Apple Account email for notarization |
+| `APPLE_TEAM_ID` | Apple Developer team ID |
+| `APPLE_APP_PASSWORD` | Apple app-specific password |
+
+When a signing secret is absent, the workflow produces an unsigned archive and marks it in the release notes. If publishing fails because the repository disallows its workflow token from writing releases, check **Settings → Actions → General → Workflow permissions** with the repository administrator. The publish job alone requests `contents: write`.

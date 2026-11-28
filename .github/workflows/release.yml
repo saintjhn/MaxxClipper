@@ -1,0 +1,113 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 Tools/check_release_version.py "$GITHUB_REF_NAME"
+  build:
+    needs: version
+    uses: ./.github/workflows/build.yml
+  mac-package:
+    needs: build
+    runs-on: macos-14
+    outputs:
+      signed: ${{ steps.package.outputs.signed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-macOS
+      - name: Package macOS bundles
+        id: package
+        env:
+          APPLE_CERT_P12: ${{ secrets.APPLE_CERT_P12 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ditto -x -k native.zip unpack
+          cp README.md LICENSE unpack/staging/
+          signed=false
+          if [[ -n "$APPLE_CERT_P12" && -n "$APPLE_CERT_PASSWORD" && -n "$APPLE_ID" && -n "$APPLE_TEAM_ID" && -n "$APPLE_APP_PASSWORD" ]]; then
+            keychain="$RUNNER_TEMP/maxx-signing.keychain-db"
+            certificate="$RUNNER_TEMP/maxx-cert.p12"
+            trap 'security delete-keychain "$keychain"; rm -f "$certificate"' EXIT
+            password="$(openssl rand -hex 24)"
+            printf '%s' "$APPLE_CERT_P12" | base64 --decode > "$certificate"
+            security create-keychain -p "$password" "$keychain"
+            security unlock-keychain -p "$password" "$keychain"
+            security import "$certificate" -k "$keychain" -P "$APPLE_CERT_PASSWORD" -T /usr/bin/codesign
+            security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
+            identity="$(security find-identity -v -p codesigning "$keychain" | awk '/Developer ID Application/ {print $2; exit}')"
+            test -n "$identity"
+            for bundle in unpack/staging/*.vst3 unpack/staging/*.component; do
+              codesign --force --timestamp --options runtime --keychain "$keychain" --sign "$identity" "$bundle"
+              codesign --verify --strict "$bundle"
+            done
+            (cd unpack/staging && ditto -c -k . "$RUNNER_TEMP/maxx-notary.zip")
+            xcrun notarytool submit "$RUNNER_TEMP/maxx-notary.zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+            for bundle in unpack/staging/*.vst3 unpack/staging/*.component; do
+              xcrun stapler staple "$bundle"
+            done
+            signed=true
+          fi
+          archive="$PWD/MaxxClipper-${GITHUB_REF_NAME#v}-macOS.zip"
+          (cd unpack/staging && ditto -c -k . "$archive")
+          printf 'signed=%s\n' "$signed" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macOS
+          path: MaxxClipper-*-macOS.zip
+          if-no-files-found: error
+  publish:
+    needs: [build, mac-package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-Windows
+          path: windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-macOS
+          path: dist
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAC_SIGNED: ${{ needs.mac-package.outputs.signed }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          # TODO: Sign the Windows VST3 executable with a certificate secret before archiving.
+          cp windows/native.zip "dist/MaxxClipper-$version-Windows.zip"
+          (cd dist && sha256sum ./*.zip > SHA256SUMS.txt)
+          awk -v version="$version" '
+            /^## / { if (found) exit; found = ($2 == "[" version "]"); next }
+            found { print }
+            END { if (!found) exit 1 }
+          ' CHANGELOG.md > release-notes.md
+          if [[ "$MAC_SIGNED" != true ]]; then
+            printf '\nmacOS: unsigned build.\n' >> release-notes.md
+          fi
+          printf '\nWindows: unsigned build.\n' >> release-notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "MaxxClipper $version" --notes-file release-notes.md dist/*

@@ -30,19 +30,19 @@ c++ -std=c++17 -Wall -Wextra -Wpedantic -fsyntax-only \
 
 ## Latency
 
-Measured impulse peaks match the linear-phase core's reported latency at order 32. The processor uses order 64 and applies padding where needed to align active, offline, and bypass paths. The host-facing column follows the code and still needs verification in a host.
+Measured impulse peaks match the linear-phase core's reported latency at order 32. The processor offers orders 32, 64 and 96 and applies padding where needed to align active, offline, and bypass paths. The host-facing column follows the code and still needs verification in a host.
 
 | Factor | Core linear, order 32 (measured samples) | Core linear, order 64 (samples) | Core minimum, reported samples | Plugin reports (samples) |
 |---|---:|---:|---:|---:|
-| 1× | 0 | 0 | 0 | 64 |
-| 2× | 32 | 64 | 0 | 64 |
-| 4× | 32 | 64 | 0 | 64 |
-| 8× | 32 | 64 | 0 | 64 |
-| 16× | 32 | 64 | 0 | 64 |
-| 32× | 32 | 64 | 0 | 64 |
-| 64× | 32 | 64 | 0 | 64 |
-| 128× | 32 | 64 | 0 | 64 |
-| 256× | 32 | 64 | 0 | 64 |
+| 1× | 0 | 0 | 0 | 96 |
+| 2× | 32 | 64 | 0 | 96 |
+| 4× | 32 | 64 | 0 | 96 |
+| 8× | 32 | 64 | 0 | 96 |
+| 16× | 32 | 64 | 0 | 96 |
+| 32× | 32 | 64 | 0 | 96 |
+| 64× | 32 | 64 | 0 | 96 |
+| 128× | 32 | 64 | 0 | 96 |
+| 256× | 32 | 64 | 0 | 96 |
 
 Minimum-phase filters have frequency-dependent group delay. Phase-setting transitions use a warmup and crossfade. Validate the transition in a host, particularly at 128× and 256× where both processing paths are active during the transition.
 
@@ -58,7 +58,5 @@ Use the executable inside the app bundle on macOS or `pluginval.exe` on Windows.
 
 ## Remaining work
 
-- Expose the DSP core's cutoff and FIR order controls to the plugin. The current wrapper uses order 64 and a cutoff fraction of 0.9.
-- Add the final ceiling, Output Gain Assistant, silence bypass, gain-difference metering, and configurable RMS window from the broader product design.
-- Peak and RMS maxima are sampled by the GUI timer. A short peak can occur between GUI polls.
-- Replace the copyright placeholder, obtain review of the proprietary license, check the product name before sale, and confirm JUCE commercial licensing.
+- Validate ceiling behavior, Output Gain Assistant, silence transitions, and meter reset in a native host.
+- Obtain review of the proprietary license, check the product name before sale, and confirm JUCE commercial licensing.

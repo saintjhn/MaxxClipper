@@ -1,0 +1,78 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  plugin:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-14
+            platform: macOS
+          - runner: windows-latest
+            platform: Windows
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      PLUGINVAL_VERSION: v1.0.4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: build/_deps/juce-src
+          key: juce-${{ runner.os }}-${{ hashFiles('CMakeLists.txt') }}
+      - name: Configure
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64'
+          else
+            cmake -S . -B build -A x64
+          fi
+      - name: Compile and test
+        run: |
+          cmake --build build --config Release --parallel 2
+          ctest --test-dir build -C Release --output-on-failure --no-tests=error
+      - name: Validate VST3
+        run: |
+          url="https://github.com/Tracktion/pluginval/releases/download/$PLUGINVAL_VERSION"
+          curl --fail --location --retry 3 "$url/pluginval_${{ matrix.platform }}.zip" -o pluginval.zip
+          unzip -q pluginval.zip -d validator
+          bundle=build/MaxxClipper_artefacts/Release/VST3/MaxxClipper.vst3
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            validator/pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate "$bundle"
+          else
+            validator/pluginval.exe --strictness-level 5 --validate "$bundle"
+          fi
+      - name: Prepare build artifact
+        run: |
+          mkdir staging
+          root=build/MaxxClipper_artefacts/Release
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            ditto "$root/VST3/MaxxClipper.vst3" staging/MaxxClipper.vst3
+            ditto "$root/AU/MaxxClipper.component" staging/MaxxClipper.component
+            lipo -verify_arch arm64 x86_64 staging/MaxxClipper.vst3/Contents/MacOS/MaxxClipper
+            lipo -verify_arch arm64 x86_64 staging/MaxxClipper.component/Contents/MacOS/MaxxClipper
+            ditto -c -k --keepParent staging native.zip
+          else
+            cp -R "$root/VST3/MaxxClipper.vst3" staging/
+            python -m zipfile -c native.zip staging/MaxxClipper.vst3
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.platform }}
+          path: native.zip
+          if-no-files-found: error
