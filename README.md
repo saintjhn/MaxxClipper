@@ -1,6 +1,6 @@
 # MaxxClipper
 
-MaxxClipper is the repository for ClipForge, a clipper and saturator plugin in development. This checkout contains Python reference tools that compare clipping curves and measure SoftClassic aliasing at several oversampling factors.
+MaxxClipper is a clipper and saturator plugin in development. This checkout contains Python reference tools that compare clipping curves and measure SoftClassic aliasing at several oversampling factors.
 
 ## Plugin status
 
@@ -20,4 +20,4 @@ The transfer-curve script saves `Tools/clip_transfer_curves.png`. The aliasing h
 
 ## License
 
-The repository owner is selecting a license. JUCE has separate licensing terms for distribution of plugins built with it.
+MaxxClipper is proprietary. The copyright holder is still recorded as a placeholder in LICENSE. JUCE has separate licensing terms for distribution of plugins built with it.
